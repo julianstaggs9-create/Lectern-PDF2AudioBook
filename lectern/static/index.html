@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lectern · PDF to audiobook</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span class="brand-name">Lectern</span>
+      <span class="brand-tag">PDF → audiobook · 100% offline</span>
+    </div>
+    <div id="engine" class="pill pill-wait" role="status"><span class="dot"></span><span id="engine-text">Loading voice model…</span></div>
+  </header>
+
+  <main class="layout">
+    <!-- ===================================================== CREATE -->
+    <section class="card create" aria-labelledby="create-h">
+      <div class="card-head">
+        <h2 id="create-h">New audiobook</h2>
+        <ol class="steps" aria-label="Progress">
+          <li id="step-1" class="active">Source</li>
+          <li id="step-2">Review</li>
+          <li id="step-3">Narrate</li>
+        </ol>
+      </div>
+
+      <!-- Step 1: drop a file -->
+      <div id="pane-source">
+        <label id="drop" class="drop" for="file-input" tabindex="0">
+          <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-upload"/></svg>
+          <strong>Drop a PDF or .txt file here</strong>
+          <span class="muted">or <span class="link">browse your computer</span></span>
+          <input id="file-input" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden>
+        </label>
+        <div id="drop-busy" class="drop-busy" hidden>
+          <div class="spinner"></div><span>Extracting and cleaning text…</span>
+        </div>
+        <div class="source-foot">
+          <button id="paste-btn" class="btn btn-ghost" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-text"/></svg> Paste text instead
+          </button>
+          <span class="muted small">Headers, page numbers, citations and reference lists are removed automatically. Files never leave this computer.</span>
+        </div>
+      </div>
+
+      <!-- Step 2+3: review and narrate -->
+      <div id="pane-edit" hidden>
+        <div class="field">
+          <label for="title">Title</label>
+          <input id="title" type="text" maxlength="200" autocomplete="off" placeholder="Book or chapter title">
+        </div>
+
+        <div class="editor-bar">
+          <div class="chips" id="stats"></div>
+          <div class="editor-actions">
+            <button id="chapter-btn" class="btn btn-ghost btn-sm" type="button" title="Start a new track at the cursor">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-split"/></svg> Chapter break
+            </button>
+            <button id="reset-btn" class="btn btn-ghost btn-sm" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg> Start over
+            </button>
+          </div>
+        </div>
+
+        <div class="editor">
+          <textarea id="text" spellcheck="false" placeholder="Paste or type the text to narrate.&#10;&#10;## Chapter title&#10;Lines starting with ## begin a new track."></textarea>
+          <nav class="outline" aria-label="Chapters">
+            <div class="outline-h">Tracks</div>
+            <ol id="outline"></ol>
+          </nav>
+        </div>
+
+        <div class="narrate">
+          <div class="field">
+            <span class="label">Voice</span>
+            <div id="voices" class="voices" role="radiogroup" aria-label="Voice"></div>
+            <div class="more-voices">
+              <label for="voice-select" class="muted small">More voices</label>
+              <select id="voice-select"></select>
+            </div>
+          </div>
+          <div class="field speed">
+            <label for="speed">Speed <output id="speed-out">1.00×</output></label>
+            <input id="speed" type="range" min="0.5" max="1.5" step="0.05" value="1">
+            <div class="range-ticks muted small"><span>0.5×</span><span>1×</span><span>1.5×</span></div>
+          </div>
+        </div>
+
+        <div class="create-foot">
+          <span id="form-msg" class="muted small" role="alert"></span>
+          <button id="go" class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wave"/></svg> Generate audiobook
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== SIDE -->
+    <div class="side">
+      <section class="card" aria-labelledby="queue-h">
+        <div class="card-head"><h2 id="queue-h">Queue</h2></div>
+        <ul id="jobs" class="jobs"></ul>
+        <p id="jobs-empty" class="empty">Nothing narrating right now.</p>
+      </section>
+
+      <section class="card" aria-labelledby="lib-h">
+        <div class="card-head">
+          <h2 id="lib-h">Library</h2>
+          <span id="lib-count" class="muted small"></span>
+        </div>
+        <ul id="books" class="books"></ul>
+        <p id="books-empty" class="empty">Finished audiobooks will appear here.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- ===================================================== PLAYER -->
+  <div id="player" class="player" hidden>
+    <div class="cover cover-sm" id="p-cover"></div>
+    <div class="p-meta">
+      <div id="p-title" class="p-title"></div>
+      <div id="p-chapter" class="p-chapter muted small"></div>
+    </div>
+    <div class="p-controls">
+      <button id="p-prev" class="icon-btn" type="button" aria-label="Previous track"><svg viewBox="0 0 24 24"><use href="#i-prev"/></svg></button>
+      <button id="p-play" class="icon-btn icon-btn-lg" type="button" aria-label="Play"><svg viewBox="0 0 24 24"><use id="p-play-icon" href="#i-play"/></svg></button>
+      <button id="p-next" class="icon-btn" type="button" aria-label="Next track"><svg viewBox="0 0 24 24"><use href="#i-next"/></svg></button>
+    </div>
+    <div class="p-seek">
+      <span id="p-cur" class="small mono">0:00</span>
+      <input id="p-range" type="range" min="0" max="1000" value="0" aria-label="Seek">
+      <span id="p-dur" class="small mono">0:00</span>
+    </div>
+    <button id="p-rate" class="btn btn-ghost btn-sm mono" type="button" aria-label="Playback speed">1×</button>
+    <button id="p-close" class="icon-btn" type="button" aria-label="Close player"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button>
+    <audio id="audio" preload="metadata"></audio>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- ===================================================== ICONS -->
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 32 32"><path d="M6 7.5c3.2-1.4 6.6-1.4 10 .6 3.4-2 6.8-2 10-.6v15c-3.2-1.4-6.6-1.4-10 .6-3.4-2-6.8-2-10-.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 8.1v15.5" stroke="currentColor" stroke-width="2"/><path d="M12 27h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6h14M5 10h14M5 14h9M5 18h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><path d="M4 12h3m3 0h4m3 0h3M7 5h10M7 19h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M7 5v14M18 6v12a.8.8 0 0 1-1.2.7L9 12.7a.8.8 0 0 1 0-1.4l7.8-6a.8.8 0 0 1 1.2.7z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M17 5v14M6 6v12a.8.8 0 0 0 1.2.7l7.8-6a.8.8 0 0 0 0-1.4l-7.8-6A.8.8 0 0 0 6 6z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+</body>
+</html>
